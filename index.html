@@ -154,6 +154,13 @@
       <label>Jabatan / Posisi (opsional)</label>
       <input id="inpEmpPos" placeholder="Contoh: Ustadz Tahfizh">
     </div>
+    <div class="field">
+      <label>Jadwal Masuk Kerja</label>
+      <select id="inpEmpShift">
+        <option value="1" id="optShift1">Jam Masuk 1</option>
+        <option value="2" id="optShift2">Jam Masuk 2</option>
+      </select>
+    </div>
     <button class="btn-primary" id="btnSaveEmp">Simpan</button>
   </div>
 </div>
@@ -173,11 +180,7 @@
         <input type="time" id="inpJamMasuk2">
       </div>
     </div>
-    <div class="field">
-      <label>Toleransi (menit)</label>
-      <input type="number" id="inpToleransi" min="0" placeholder="10">
-    </div>
-    <div class="helper">Setiap guru bisa masuk pada Jam Masuk 1 atau Jam Masuk 2. Sistem otomatis memilih jadwal terdekat dari jam absen guru. Jika Absen Masuk dilakukan setelah jadwal terpilih + Toleransi, guru akan otomatis tercatat "Telat" beserta jumlah menit keterlambatannya.</div>
+    <div class="helper">Setiap Guru ditetapkan masuk pada Jam Masuk 1 atau Jam Masuk 2 (atur di menu Guru). Jika Absen Masuk dilakukan setelah jadwalnya, guru akan otomatis tercatat "Telat" beserta jumlah menit keterlambatannya.</div>
     <button class="btn-primary" id="btnSaveSettings" style="margin-top:14px;">Simpan Pengaturan</button>
   </div>
 </div>

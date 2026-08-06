@@ -12,29 +12,26 @@ function getRecords(){ return JSON.parse(localStorage.getItem(DB_ATT) || '[]'); 
 function saveRecords(list){ localStorage.setItem(DB_ATT, JSON.stringify(list)); }
 function getSettings(){
   const s = JSON.parse(localStorage.getItem(DB_SET) || '{}');
-  // migrasi dari format lama (satu jam masuk) ke format baru (dua jam masuk)
-  if(!s.jamMasuk1 || !s.jamMasuk2){
-    return {
-      jamMasuk1: s.jamMasuk1 || s.jamMasuk || '14:20',
-      jamMasuk2: s.jamMasuk2 || '16:20',
-      toleransi: (s.toleransi !== undefined) ? s.toleransi : 10
-    };
-  }
-  return s;
+  // migrasi dari format lama (satu jam masuk / pakai toleransi) ke format baru
+  return {
+    jamMasuk1: s.jamMasuk1 || s.jamMasuk || '14:20',
+    jamMasuk2: s.jamMasuk2 || '16:20'
+  };
 }
 function saveSettings(s){ localStorage.setItem(DB_SET, JSON.stringify(s)); }
 
 // seed contoh data sekali saja
 if(getEmployees().length === 0){
   saveEmployees([
-    {id:'e1', name:'Ahmad Fauzi', pos:'Ustadz Tahfizh'},
-    {id:'e2', name:'Siti Aisyah', pos:'Staf Administrasi'},
-    {id:'e3', name:'Muhammad Rizki', pos:'Ustadz Tahfizh'}
+    {id:'e1', name:'Ahmad Fauzi', pos:'Ustadz Tahfizh', shift:'1'},
+    {id:'e2', name:'Siti Aisyah', pos:'Staf Administrasi', shift:'1'},
+    {id:'e3', name:'Muhammad Rizki', pos:'Ustadz Tahfizh', shift:'2'}
   ]);
 }
-if(!localStorage.getItem(DB_SET)) saveSettings({jamMasuk1:'14:20', jamMasuk2:'16:20', toleransi:10});
+if(!localStorage.getItem(DB_SET)) saveSettings({jamMasuk1:'14:20', jamMasuk2:'16:20'});
 
 // Menentukan jadwal masuk terdekat (14:20 atau 16:20) berdasarkan jam absen saat ini
+// (dipakai sebagai fallback untuk data guru lama yang belum punya jadwal tetap)
 function getJadwalTerdekat(nowMenit, settings){
   const shifts = [
     {label: settings.jamMasuk1, menit: toMinutes(settings.jamMasuk1)},
@@ -42,6 +39,16 @@ function getJadwalTerdekat(nowMenit, settings){
   ];
   shifts.sort((a,b)=> Math.abs(nowMenit - a.menit) - Math.abs(nowMenit - b.menit));
   return shifts[0];
+}
+
+// Menentukan jadwal masuk tetap milik seorang Guru (berdasarkan pengaturan di data Guru).
+// Jika Guru belum ditetapkan jadwalnya (data lama), pakai jadwal terdekat sebagai fallback.
+function getJadwalGuru(emp, nowMenit, settings){
+  if(emp && (emp.shift === '1' || emp.shift === '2')){
+    const label = emp.shift === '1' ? settings.jamMasuk1 : settings.jamMasuk2;
+    return {label, menit: toMinutes(label)};
+  }
+  return getJadwalTerdekat(nowMenit, settings);
 }
 
 function uid(){ return 'id' + Date.now() + Math.floor(Math.random()*1000); }
@@ -110,7 +117,6 @@ function openSettings(){
   const s = getSettings();
   document.getElementById('inpJamMasuk1').value = s.jamMasuk1;
   document.getElementById('inpJamMasuk2').value = s.jamMasuk2;
-  document.getElementById('inpToleransi').value = s.toleransi;
   document.getElementById('settingsModalBg').classList.add('show');
 }
 document.getElementById('btnSettings').addEventListener('click', openSettings);
@@ -120,10 +126,8 @@ document.getElementById('settingsModalBg').addEventListener('click', (e)=>{ if(e
 document.getElementById('btnSaveSettings').addEventListener('click', ()=>{
   const jamMasuk1 = document.getElementById('inpJamMasuk1').value;
   const jamMasuk2 = document.getElementById('inpJamMasuk2').value;
-  const toleransi = parseInt(document.getElementById('inpToleransi').value, 10);
   if(!jamMasuk1 || !jamMasuk2) return showToast('Kedua jam masuk kerja wajib diisi.', 'warn');
-  if(isNaN(toleransi) || toleransi < 0) return showToast('Toleransi harus berupa angka menit yang valid.', 'warn');
-  saveSettings({jamMasuk1, jamMasuk2, toleransi});
+  saveSettings({jamMasuk1, jamMasuk2});
   document.getElementById('settingsModalBg').classList.remove('show');
   showToast('Pengaturan jam kerja berhasil disimpan.', 'success');
   updateStatusHint();
@@ -154,7 +158,10 @@ function updateStatusHint(){
   const s = getSettings();
   if(!empId){ hint.textContent = 'Tambahkan Guru Tahfizh As Salam terlebih dahulu di menu Guru.'; return; }
   const rec = findTodayRecord(empId);
-  const batas = `Jam masuk kerja: ${s.jamMasuk1} atau ${s.jamMasuk2} (toleransi ${s.toleransi} menit).`;
+  const employees = getEmployees();
+  const emp = employees.find(e=>e.id===empId);
+  const jadwalEmp = getJadwalGuru(emp, toMinutes(timeStr()), s);
+  const batas = `Jam masuk kerja ${emp && emp.name}: ${jadwalEmp.label}.`;
   if(!rec) hint.textContent = `Belum ada absensi hari ini untuk Guru ini. ${batas}`;
   else if(rec.timeIn && !rec.timeOut){
     const statusTxt = rec.telat ? `Telat ${rec.menitTelat} menit` : 'Tepat waktu';
@@ -183,9 +190,8 @@ document.getElementById('btnMasuk').addEventListener('click', ()=>{
   const nowT = timeStr();
   const s = getSettings();
   const nowMenit = toMinutes(nowT);
-  const jadwal = getJadwalTerdekat(nowMenit, s);
-  const batasMenit = jadwal.menit + Number(s.toleransi);
-  const telat = nowMenit > batasMenit;
+  const jadwal = getJadwalGuru(emp, nowMenit, s);
+  const telat = nowMenit > jadwal.menit;
   const menitTelat = telat ? nowMenit - jadwal.menit : 0;
 
   if(existing){ existing.timeIn = nowT; existing.telat = telat; existing.menitTelat = menitTelat; existing.jadwal = jadwal.label; }
@@ -276,39 +282,51 @@ let editingEmpId = null;
 function renderEmployeeList(){
   const q = (document.getElementById('searchEmp').value || '').toLowerCase();
   const employees = getEmployees().filter(e=>e.name.toLowerCase().includes(q));
+  const s = getSettings();
   const wrap = document.getElementById('empList');
   if(employees.length===0){ wrap.innerHTML = '<div class="empty">Tidak ada Guru Tahfizh As Salam ditemukan.</div>'; return; }
-  wrap.innerHTML = employees.map(e=>`
+  wrap.innerHTML = employees.map(e=>{
+    const jadwalLabel = e.shift==='2' ? s.jamMasuk2 : s.jamMasuk1;
+    return `
     <div class="emp-row">
       <div style="display:flex;align-items:center;gap:10px;">
         <div class="avatar">${initials(e.name)}</div>
         <div>
           <div class="row-name">${e.name}</div>
-          <div class="row-sub">${e.pos || 'Guru Tahfizh As Salam'}</div>
+          <div class="row-sub">${e.pos || 'Guru Tahfizh As Salam'} • Jadwal masuk ${jadwalLabel}</div>
         </div>
       </div>
       <div style="display:flex;gap:6px;">
         <button class="btn-ghost btn-sm" onclick="openEditEmp('${e.id}')">Edit</button>
         <button class="btn-danger btn-sm" onclick="deleteEmp('${e.id}')">Hapus</button>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 document.getElementById('searchEmp').addEventListener('input', renderEmployeeList);
 
 function openAddEmp(){
   editingEmpId = null;
+  const s = getSettings();
   document.getElementById('empModalTitle').textContent = 'Tambah Guru Tahfizh As Salam';
   document.getElementById('inpEmpName').value = '';
   document.getElementById('inpEmpPos').value = '';
+  document.getElementById('optShift1').textContent = `Jam Masuk 1 (${s.jamMasuk1})`;
+  document.getElementById('optShift2').textContent = `Jam Masuk 2 (${s.jamMasuk2})`;
+  document.getElementById('inpEmpShift').value = '1';
   document.getElementById('empModalBg').classList.add('show');
 }
 function openEditEmp(id){
   const emp = getEmployees().find(e=>e.id===id);
   if(!emp) return;
+  const s = getSettings();
   editingEmpId = id;
   document.getElementById('empModalTitle').textContent = 'Edit Guru Tahfizh As Salam';
   document.getElementById('inpEmpName').value = emp.name;
   document.getElementById('inpEmpPos').value = emp.pos || '';
+  document.getElementById('optShift1').textContent = `Jam Masuk 1 (${s.jamMasuk1})`;
+  document.getElementById('optShift2').textContent = `Jam Masuk 2 (${s.jamMasuk2})`;
+  document.getElementById('inpEmpShift').value = emp.shift === '2' ? '2' : '1';
   document.getElementById('empModalBg').classList.add('show');
 }
 function deleteEmp(id){
@@ -325,16 +343,17 @@ document.getElementById('empModalBg').addEventListener('click', (e)=>{ if(e.targ
 document.getElementById('btnSaveEmp').addEventListener('click', ()=>{
   const name = document.getElementById('inpEmpName').value.trim();
   const pos = document.getElementById('inpEmpPos').value.trim();
+  const shift = document.getElementById('inpEmpShift').value === '2' ? '2' : '1';
   if(!name) return showToast('Nama Guru Tahfizh As Salam wajib diisi.', 'warn');
   let employees = getEmployees();
   if(editingEmpId){
     const emp = employees.find(e=>e.id===editingEmpId);
-    emp.name = name; emp.pos = pos;
+    emp.name = name; emp.pos = pos; emp.shift = shift;
     let records = getRecords();
     records.forEach(r=>{ if(r.employeeId===editingEmpId) r.name = name; });
     saveRecords(records);
   } else {
-    employees.push({id:uid(), name, pos});
+    employees.push({id:uid(), name, pos, shift});
   }
   saveEmployees(employees);
   document.getElementById('empModalBg').classList.remove('show');
