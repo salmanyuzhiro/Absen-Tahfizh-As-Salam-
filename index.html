@@ -110,7 +110,7 @@
 
       <div class="tbl-wrap" style="margin-top:16px;">
         <table id="repTable">
-          <thead><tr><th>Nama</th><th>Tanggal</th><th>Masuk</th><th>Pulang</th><th>Status</th></tr></thead>
+          <thead><tr><th>Nama</th><th>Tanggal</th><th>Jadwal</th><th>Masuk</th><th>Pulang</th><th>Status</th></tr></thead>
           <tbody id="repBody"></tbody>
         </table>
       </div>
@@ -121,8 +121,13 @@
     </div>
 
     <div class="card">
-      <h2><span class="eyebrow">Rekap</span>Keterlambatan per Guru</h2>
+      <h2><span class="eyebrow">Rekap</span>Keterlambatan per Guru <span style="font-weight:400;">(sesuai filter di atas)</span></h2>
       <div id="rekapTelat"></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="eyebrow">Rekap Bulanan</span>Total Menit Telat per Guru — <span id="rekapBulanIniLabel"></span></h2>
+      <div id="rekapBulanIni"></div>
     </div>
   </div>
 
@@ -160,15 +165,19 @@
     <h3>Pengaturan Jam Masuk Kerja</h3>
     <div class="field-row">
       <div class="field">
-        <label>Jam Masuk Kerja Seharusnya</label>
-        <input type="time" id="inpJamMasuk">
+        <label>Jam Masuk Kerja 1</label>
+        <input type="time" id="inpJamMasuk1">
       </div>
       <div class="field">
-        <label>Toleransi (menit)</label>
-        <input type="number" id="inpToleransi" min="0" placeholder="10">
+        <label>Jam Masuk Kerja 2</label>
+        <input type="time" id="inpJamMasuk2">
       </div>
     </div>
-    <div class="helper">Jika Absen Masuk dilakukan setelah Jam Masuk + Toleransi, guru akan otomatis tercatat "Telat" beserta jumlah menit keterlambatannya.</div>
+    <div class="field">
+      <label>Toleransi (menit)</label>
+      <input type="number" id="inpToleransi" min="0" placeholder="10">
+    </div>
+    <div class="helper">Setiap guru bisa masuk pada Jam Masuk 1 atau Jam Masuk 2. Sistem otomatis memilih jadwal terdekat dari jam absen guru. Jika Absen Masuk dilakukan setelah jadwal terpilih + Toleransi, guru akan otomatis tercatat "Telat" beserta jumlah menit keterlambatannya.</div>
     <button class="btn-primary" id="btnSaveSettings" style="margin-top:14px;">Simpan Pengaturan</button>
   </div>
 </div>

@@ -10,7 +10,18 @@ function getEmployees(){ return JSON.parse(localStorage.getItem(DB_EMP) || '[]')
 function saveEmployees(list){ localStorage.setItem(DB_EMP, JSON.stringify(list)); }
 function getRecords(){ return JSON.parse(localStorage.getItem(DB_ATT) || '[]'); }
 function saveRecords(list){ localStorage.setItem(DB_ATT, JSON.stringify(list)); }
-function getSettings(){ return JSON.parse(localStorage.getItem(DB_SET) || '{"jamMasuk":"07:30","toleransi":10}'); }
+function getSettings(){
+  const s = JSON.parse(localStorage.getItem(DB_SET) || '{}');
+  // migrasi dari format lama (satu jam masuk) ke format baru (dua jam masuk)
+  if(!s.jamMasuk1 || !s.jamMasuk2){
+    return {
+      jamMasuk1: s.jamMasuk1 || s.jamMasuk || '14:20',
+      jamMasuk2: s.jamMasuk2 || '16:20',
+      toleransi: (s.toleransi !== undefined) ? s.toleransi : 10
+    };
+  }
+  return s;
+}
 function saveSettings(s){ localStorage.setItem(DB_SET, JSON.stringify(s)); }
 
 // seed contoh data sekali saja
@@ -21,7 +32,17 @@ if(getEmployees().length === 0){
     {id:'e3', name:'Muhammad Rizki', pos:'Ustadz Tahfizh'}
   ]);
 }
-if(!localStorage.getItem(DB_SET)) saveSettings({jamMasuk:'07:30', toleransi:10});
+if(!localStorage.getItem(DB_SET)) saveSettings({jamMasuk1:'14:20', jamMasuk2:'16:20', toleransi:10});
+
+// Menentukan jadwal masuk terdekat (14:20 atau 16:20) berdasarkan jam absen saat ini
+function getJadwalTerdekat(nowMenit, settings){
+  const shifts = [
+    {label: settings.jamMasuk1, menit: toMinutes(settings.jamMasuk1)},
+    {label: settings.jamMasuk2, menit: toMinutes(settings.jamMasuk2)}
+  ];
+  shifts.sort((a,b)=> Math.abs(nowMenit - a.menit) - Math.abs(nowMenit - b.menit));
+  return shifts[0];
+}
 
 function uid(){ return 'id' + Date.now() + Math.floor(Math.random()*1000); }
 function todayStr(){
@@ -87,7 +108,8 @@ document.querySelectorAll('.nav-item').forEach(btn=>{
    ========================================================================= */
 function openSettings(){
   const s = getSettings();
-  document.getElementById('inpJamMasuk').value = s.jamMasuk;
+  document.getElementById('inpJamMasuk1').value = s.jamMasuk1;
+  document.getElementById('inpJamMasuk2').value = s.jamMasuk2;
   document.getElementById('inpToleransi').value = s.toleransi;
   document.getElementById('settingsModalBg').classList.add('show');
 }
@@ -96,11 +118,12 @@ document.getElementById('settingsModalClose').addEventListener('click', ()=> doc
 document.getElementById('settingsModalBg').addEventListener('click', (e)=>{ if(e.target.id==='settingsModalBg') e.currentTarget.classList.remove('show'); });
 
 document.getElementById('btnSaveSettings').addEventListener('click', ()=>{
-  const jamMasuk = document.getElementById('inpJamMasuk').value;
+  const jamMasuk1 = document.getElementById('inpJamMasuk1').value;
+  const jamMasuk2 = document.getElementById('inpJamMasuk2').value;
   const toleransi = parseInt(document.getElementById('inpToleransi').value, 10);
-  if(!jamMasuk) return showToast('Jam masuk kerja wajib diisi.', 'warn');
+  if(!jamMasuk1 || !jamMasuk2) return showToast('Kedua jam masuk kerja wajib diisi.', 'warn');
   if(isNaN(toleransi) || toleransi < 0) return showToast('Toleransi harus berupa angka menit yang valid.', 'warn');
-  saveSettings({jamMasuk, toleransi});
+  saveSettings({jamMasuk1, jamMasuk2, toleransi});
   document.getElementById('settingsModalBg').classList.remove('show');
   showToast('Pengaturan jam kerja berhasil disimpan.', 'success');
   updateStatusHint();
@@ -131,15 +154,17 @@ function updateStatusHint(){
   const s = getSettings();
   if(!empId){ hint.textContent = 'Tambahkan Guru Tahfizh As Salam terlebih dahulu di menu Guru.'; return; }
   const rec = findTodayRecord(empId);
-  const batas = `Jam masuk kerja: ${s.jamMasuk} (toleransi ${s.toleransi} menit).`;
+  const batas = `Jam masuk kerja: ${s.jamMasuk1} atau ${s.jamMasuk2} (toleransi ${s.toleransi} menit).`;
   if(!rec) hint.textContent = `Belum ada absensi hari ini untuk Guru ini. ${batas}`;
   else if(rec.timeIn && !rec.timeOut){
     const statusTxt = rec.telat ? `Telat ${rec.menitTelat} menit` : 'Tepat waktu';
-    hint.textContent = `Sudah Absen Masuk pukul ${rec.timeIn} (${statusTxt}). Menunggu Absen Pulang.`;
+    const jadwalTxt = rec.jadwal ? ` — Jadwal ${rec.jadwal}` : '';
+    hint.textContent = `Sudah Absen Masuk pukul ${rec.timeIn} (${statusTxt}${jadwalTxt}). Menunggu Absen Pulang.`;
   }
   else if(rec.timeIn && rec.timeOut){
     const statusTxt = rec.telat ? `Telat ${rec.menitTelat} menit` : 'Tepat waktu';
-    hint.textContent = `Absensi hari ini lengkap — Masuk ${rec.timeIn} (${statusTxt}), Pulang ${rec.timeOut}.`;
+    const jadwalTxt = rec.jadwal ? ` — Jadwal ${rec.jadwal}` : '';
+    hint.textContent = `Absensi hari ini lengkap — Masuk ${rec.timeIn} (${statusTxt}${jadwalTxt}), Pulang ${rec.timeOut}.`;
   }
 }
 document.getElementById('selEmployee').addEventListener('change', updateStatusHint);
@@ -157,17 +182,18 @@ document.getElementById('btnMasuk').addEventListener('click', ()=>{
   }
   const nowT = timeStr();
   const s = getSettings();
-  const batasMenit = toMinutes(s.jamMasuk) + Number(s.toleransi);
   const nowMenit = toMinutes(nowT);
+  const jadwal = getJadwalTerdekat(nowMenit, s);
+  const batasMenit = jadwal.menit + Number(s.toleransi);
   const telat = nowMenit > batasMenit;
-  const menitTelat = telat ? nowMenit - toMinutes(s.jamMasuk) : 0;
+  const menitTelat = telat ? nowMenit - jadwal.menit : 0;
 
-  if(existing){ existing.timeIn = nowT; existing.telat = telat; existing.menitTelat = menitTelat; }
-  else{ records.push({id:uid(), employeeId:empId, name:emp.name, date:todayStr(), timeIn:nowT, timeOut:null, telat, menitTelat}); }
+  if(existing){ existing.timeIn = nowT; existing.telat = telat; existing.menitTelat = menitTelat; existing.jadwal = jadwal.label; }
+  else{ records.push({id:uid(), employeeId:empId, name:emp.name, date:todayStr(), timeIn:nowT, timeOut:null, telat, menitTelat, jadwal: jadwal.label}); }
   saveRecords(records);
 
-  if(telat) showToast(`${emp.name} Absen Masuk pukul ${nowT} — Telat ${menitTelat} menit.`, 'warn');
-  else showToast(`Absen Masuk berhasil disimpan untuk ${emp.name} (tepat waktu).`, 'success');
+  if(telat) showToast(`${emp.name} Absen Masuk pukul ${nowT} — Jadwal ${jadwal.label}, Telat ${menitTelat} menit.`, 'warn');
+  else showToast(`Absen Masuk berhasil disimpan untuk ${emp.name} (Jadwal ${jadwal.label}, tepat waktu).`, 'success');
   updateStatusHint(); renderTodayList();
 });
 
@@ -209,7 +235,7 @@ function renderTodayList(){
         <div class="avatar">${initials(r.name)}</div>
         <div>
           <div class="row-name">${r.name}</div>
-          <div class="row-sub">${r.timeIn? 'Masuk '+r.timeIn+(r.telat? ' (Telat '+r.menitTelat+' mnt)':' (Tepat waktu)') : ''}${r.timeOut? ' • Pulang '+r.timeOut : ''}</div>
+          <div class="row-sub">${r.timeIn? 'Masuk '+r.timeIn+(r.jadwal? ' (Jadwal '+r.jadwal+')':'')+(r.telat? ' — Telat '+r.menitTelat+' mnt':' — Tepat waktu') : ''}${r.timeOut? ' • Pulang '+r.timeOut : ''}</div>
         </div>
       </div>
       ${statusPill(r)}
@@ -235,7 +261,7 @@ function renderDashboard(){
         <div class="avatar">${initials(r.name)}</div>
         <div>
           <div class="row-name">${r.name}</div>
-          <div class="row-sub">${r.timeIn? 'Masuk '+r.timeIn+(r.telat? ' (Telat '+r.menitTelat+' mnt)':' (Tepat waktu)') : '—'}${r.timeOut? ' • Pulang '+r.timeOut : ''}</div>
+          <div class="row-sub">${r.timeIn? 'Masuk '+r.timeIn+(r.jadwal? ' (Jadwal '+r.jadwal+')':'')+(r.telat? ' — Telat '+r.menitTelat+' mnt':' — Tepat waktu') : '—'}${r.timeOut? ' • Pulang '+r.timeOut : ''}</div>
         </div>
       </div>
       ${statusPill(r)}
@@ -367,14 +393,61 @@ function renderReport(){
   const records = filterRecords();
   const body = document.getElementById('repBody');
   if(records.length===0){
-    body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:16px;">Tidak ada data untuk filter ini.</td></tr>';
+    body.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:16px;">Tidak ada data untuk filter ini.</td></tr>';
   } else {
     body.innerHTML = records.map(r=>{
       const status = !r.timeIn ? '-' : (r.telat ? `<span class="text-late">Telat ${r.menitTelat} mnt</span>` : '<span class="text-ontime">Tepat waktu</span>');
-      return `<tr><td>${r.name}</td><td>${r.date}</td><td>${r.timeIn||'-'}</td><td>${r.timeOut||'-'}</td><td>${status}</td></tr>`;
+      return `<tr><td>${r.name}</td><td>${r.date}</td><td>${r.jadwal||'-'}</td><td>${r.timeIn||'-'}</td><td>${r.timeOut||'-'}</td><td>${status}</td></tr>`;
     }).join('');
   }
   renderRekapTelat(records);
+  renderRekapBulanIni();
+}
+
+/* =========================================================================
+   REKAP BULANAN: total menit keterlambatan per Guru dalam bulan berjalan
+   (laporan ini selalu menampilkan bulan berjalan, terlepas dari filter
+   periode yang sedang dipilih di atas)
+   ========================================================================= */
+function renderRekapBulanIni(){
+  const wrap = document.getElementById('rekapBulanIni');
+  if(!wrap) return;
+  const now = new Date();
+  const bulanLabel = now.toLocaleDateString('id-ID', {month:'long', year:'numeric'});
+  document.getElementById('rekapBulanIniLabel').textContent = bulanLabel;
+
+  const records = getRecords().filter(r=>{
+    if(!r.telat) return false;
+    const rd = new Date(r.date+'T00:00:00');
+    return rd.getMonth()===now.getMonth() && rd.getFullYear()===now.getFullYear();
+  });
+
+  if(records.length===0){
+    wrap.innerHTML = '<div class="empty">Belum ada keterlambatan pada bulan ini. Alhamdulillah 🌿</div>';
+    return;
+  }
+
+  const byEmp = {};
+  records.forEach(r=>{
+    if(!byEmp[r.name]) byEmp[r.name] = {count:0, totalMenit:0};
+    byEmp[r.name].count += 1;
+    byEmp[r.name].totalMenit += r.menitTelat;
+  });
+  const rows = Object.entries(byEmp).sort((a,b)=> b[1].totalMenit - a[1].totalMenit);
+  wrap.innerHTML = rows.map(([name, data])=>`
+    <div class="rekap-row">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div class="avatar">${initials(name)}</div>
+        <div>
+          <div class="row-name">${name}</div>
+          <div class="rekap-sub">${data.count}x telat bulan ini</div>
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <div class="rekap-total">${data.totalMenit} menit</div>
+        <div class="rekap-sub">total keterlambatan bulan ini</div>
+      </div>
+    </div>`).join('');
 }
 
 function renderRekapTelat(records){
@@ -409,7 +482,7 @@ document.getElementById('btnExportXlsx').addEventListener('click', ()=>{
   const records = filterRecords();
   if(records.length===0) return showToast('Tidak ada data untuk diekspor.', 'warn');
   const rows = records.map(r=>({
-    Nama:r.name, Tanggal:r.date, 'Jam Masuk':r.timeIn||'-', 'Jam Pulang':r.timeOut||'-',
+    Nama:r.name, Tanggal:r.date, Jadwal:r.jadwal||'-', 'Jam Masuk':r.timeIn||'-', 'Jam Pulang':r.timeOut||'-',
     Status: !r.timeIn ? '-' : (r.telat ? 'Telat' : 'Tepat Waktu'),
     'Menit Telat': r.telat ? r.menitTelat : 0
   }));
@@ -431,9 +504,9 @@ document.getElementById('btnExportPdf').addEventListener('click', ()=>{
   doc.text(`Dicetak: ${fmtDateID(todayStr())}`, 14, 22);
   doc.autoTable({
     startY: 28,
-    head: [['Nama','Tanggal','Jam Masuk','Jam Pulang','Status','Menit Telat']],
+    head: [['Nama','Tanggal','Jadwal','Jam Masuk','Jam Pulang','Status','Menit Telat']],
     body: records.map(r=>[
-      r.name, r.date, r.timeIn||'-', r.timeOut||'-',
+      r.name, r.date, r.jadwal||'-', r.timeIn||'-', r.timeOut||'-',
       !r.timeIn ? '-' : (r.telat ? 'Telat' : 'Tepat Waktu'),
       r.telat ? r.menitTelat : 0
     ]),
@@ -450,3 +523,4 @@ document.getElementById('btnExportPdf').addEventListener('click', ()=>{
 populateEmployeeSelects();
 renderTodayList();
 renderDashboard();
+renderRekapBulanIni();
