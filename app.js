@@ -1,10 +1,27 @@
 /* =========================================================================
-   DATABASE LOKAL (localStorage berfungsi sebagai penyimpanan lokal seperti
-   SQLite pada versi Android — data tidak memerlukan koneksi internet)
+   ABSEN TAHFIZH AS-SALAM — app.js
+   Struktur file:
+   1. Penyimpanan (localStorage)
+   2. Utilitas tanggal & jam
+   3. Data awal (seed) & migrasi
+   4. Navigasi antar halaman
+   5. Toast notifikasi
+   6. Pengaturan jam kerja
+   7. Absen Masuk / Pulang
+   8. Absen Rapat
+   9. Dashboard Admin
+   10. Data Guru (CRUD)
+   11. Laporan & Rekap
+   12. Export Excel / PDF
+   13. Inisialisasi
    ========================================================================= */
-const DB_EMP = 'assalam_absensi_employees';
-const DB_ATT = 'assalam_absensi_records';
-const DB_SET = 'assalam_absensi_settings';
+
+/* =========================================================================
+   1. PENYIMPANAN (localStorage)
+   ========================================================================= */
+const DB_EMP   = 'assalam_absensi_employees';
+const DB_ATT   = 'assalam_absensi_records';
+const DB_SET   = 'assalam_absensi_settings';
 const DB_RAPAT = 'assalam_absensi_rapat';
 
 function getEmployees(){ return JSON.parse(localStorage.getItem(DB_EMP) || '[]'); }
@@ -13,11 +30,11 @@ function getRecords(){ return JSON.parse(localStorage.getItem(DB_ATT) || '[]'); 
 function saveRecords(list){ localStorage.setItem(DB_ATT, JSON.stringify(list)); }
 function getRapatRecords(){ return JSON.parse(localStorage.getItem(DB_RAPAT) || '[]'); }
 function saveRapatRecords(list){ localStorage.setItem(DB_RAPAT, JSON.stringify(list)); }
+
 function getSettings(){
   const s = JSON.parse(localStorage.getItem(DB_SET) || '{}');
-  // migrasi dari format lama (satu jam masuk / pakai toleransi) ke format baru
   return {
-    jamMasuk1: s.jamMasuk1 || s.jamMasuk || '14:20',
+    jamMasuk1: s.jamMasuk1 || '14:20',
     jamMasuk2: s.jamMasuk2 || '16:20',
     jamMasukSabtu: s.jamMasukSabtu || '07:20',
     jamRapat: s.jamRapat || '19:00'
@@ -25,7 +42,72 @@ function getSettings(){
 }
 function saveSettings(s){ localStorage.setItem(DB_SET, JSON.stringify(s)); }
 
-// seed contoh data sekali saja
+/* =========================================================================
+   2. UTILITAS TANGGAL & JAM
+   ========================================================================= */
+function todayStr(){
+  const d = new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function dateToStr(d){
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function timeStr(){
+  const d = new Date();
+  return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+}
+function toMinutes(hhmm){
+  const [h,m] = (hhmm||'0:0').split(':').map(Number);
+  return h*60+m;
+}
+function fmtDateID(dstr){
+  const d = new Date(dstr+'T00:00:00');
+  return d.toLocaleDateString('id-ID', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+}
+function fmtDateShortID(dstr){
+  const d = new Date(dstr+'T00:00:00');
+  return d.toLocaleDateString('id-ID', {weekday:'short', day:'numeric', month:'short', year:'numeric'});
+}
+function initials(name){
+  return (name||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+}
+function uid(){ return 'id' + Date.now() + Math.floor(Math.random()*1000); }
+
+// Jadwal masuk terdekat (fallback untuk data lama tanpa jadwal tetap)
+function getJadwalTerdekat(nowMenit, settings){
+  const shifts = [
+    {label: settings.jamMasuk1, menit: toMinutes(settings.jamMasuk1)},
+    {label: settings.jamMasuk2, menit: toMinutes(settings.jamMasuk2)}
+  ];
+  shifts.sort((a,b)=> Math.abs(nowMenit - a.menit) - Math.abs(nowMenit - b.menit));
+  return shifts[0];
+}
+// Jadwal masuk tetap milik seorang Guru. Guru dengan jadwal khusus Sabtu
+// memakai Jam Masuk Sabtu setiap hari Sabtu, hari lain memakai Jam Masuk 1/2.
+function getJadwalGuru(emp, nowMenit, settings, dateStr){
+  if(emp && emp.sabtuKhusus && dateStr){
+    const isSabtu = new Date(dateStr+'T00:00:00').getDay() === 6;
+    if(isSabtu) return {label: settings.jamMasukSabtu, menit: toMinutes(settings.jamMasukSabtu)};
+  }
+  if(emp && (emp.shift === '1' || emp.shift === '2')){
+    const label = emp.shift === '2' ? settings.jamMasuk2 : settings.jamMasuk1;
+    return {label, menit: toMinutes(label)};
+  }
+  return getJadwalTerdekat(nowMenit, settings);
+}
+// Sabtu pekan ke-2 atau Jumat pekan ke-4 dalam bulan (pekan dihitung per blok 7 hari: 1-7=pekan1, 8-14=pekan2, dst)
+function getRapatInfo(dateStr){
+  const d = new Date(dateStr+'T00:00:00');
+  const dow = d.getDay();
+  const occurrence = Math.ceil(d.getDate()/7);
+  if(dow===6 && occurrence===2) return {isRapat:true, label:'Sabtu pekan ke-2'};
+  if(dow===5 && occurrence===4) return {isRapat:true, label:'Jumat pekan ke-4'};
+  return {isRapat:false, label:null};
+}
+
+/* =========================================================================
+   3. DATA AWAL (SEED) & MIGRASI
+   ========================================================================= */
 if(getEmployees().length === 0){
   saveEmployees([
     {id:'e1', name:'Ahmad Fauzi', pos:'Ustadz Tahfizh', shift:'1', sabtuKhusus:false},
@@ -35,88 +117,8 @@ if(getEmployees().length === 0){
 }
 if(!localStorage.getItem(DB_SET)) saveSettings({jamMasuk1:'14:20', jamMasuk2:'16:20', jamMasukSabtu:'07:20', jamRapat:'19:00'});
 
-// Menentukan jadwal masuk terdekat (14:20 atau 16:20) berdasarkan jam absen saat ini
-// (dipakai sebagai fallback untuk data guru lama yang belum punya jadwal tetap)
-function getJadwalTerdekat(nowMenit, settings){
-  const shifts = [
-    {label: settings.jamMasuk1, menit: toMinutes(settings.jamMasuk1)},
-    {label: settings.jamMasuk2, menit: toMinutes(settings.jamMasuk2)}
-  ];
-  shifts.sort((a,b)=> Math.abs(nowMenit - a.menit) - Math.abs(nowMenit - b.menit));
-  return shifts[0];
-}
-
-// Menentukan jadwal masuk tetap milik seorang Guru (berdasarkan pengaturan di data Guru).
-// Guru dengan jadwal khusus hari Sabtu memakai Jam Masuk Sabtu saat dateStr jatuh di hari Sabtu.
-// Jika Guru belum ditetapkan jadwalnya (data lama), pakai jadwal terdekat sebagai fallback.
-function getJadwalGuru(emp, nowMenit, settings, dateStr){
-  if(emp && emp.sabtuKhusus && dateStr){
-    const isSabtu = new Date(dateStr+'T00:00:00').getDay() === 6;
-    if(isSabtu) return {label: settings.jamMasukSabtu, menit: toMinutes(settings.jamMasukSabtu)};
-  }
-  if(emp && (emp.shift === '1' || emp.shift === '2')){
-    const label = emp.shift === '1' ? settings.jamMasuk1 : settings.jamMasuk2;
-    return {label, menit: toMinutes(label)};
-  }
-  return getJadwalTerdekat(nowMenit, settings);
-}
-
-// Menentukan apakah sebuah tanggal termasuk jadwal Absen Rapat:
-// Sabtu pekan ke-2 ATAU Jumat pekan ke-4 dalam bulan tersebut.
-// "Pekan ke-N" dihitung dari kemunculan ke-N hari tersebut dalam bulan (tanggal 1-7 = pekan 1, dst).
-function getRapatInfo(dateStr){
-  const d = new Date(dateStr+'T00:00:00');
-  const dow = d.getDay(); // 5=Jumat, 6=Sabtu
-  const occurrence = Math.ceil(d.getDate()/7);
-  if(dow===6 && occurrence===2) return {isRapat:true, label:'Sabtu pekan ke-2'};
-  if(dow===5 && occurrence===4) return {isRapat:true, label:'Jumat pekan ke-4'};
-  return {isRapat:false, label:null};
-}
-function todayStr(){
-  const d = new Date();
-  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-}
-function timeStr(){
-  const d = new Date();
-  return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
-}
-function toMinutes(hhmm){
-  const [h,m] = hhmm.split(':').map(Number);
-  return h*60+m;
-}
-function fmtDateID(dstr){
-  const d = new Date(dstr+'T00:00:00');
-  return d.toLocaleDateString('id-ID', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
-}
-function initials(name){
-  return name.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase();
-}
-
 /* =========================================================================
-   TOAST
-   ========================================================================= */
-let toastTimer;
-function showToast(msg, type='success'){
-  const t = document.getElementById('toast');
-  t.textContent = (type==='success'?'✓ ':type==='warn'?'⚠ ':'✕ ') + msg;
-  t.className = 'toast show ' + type;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(()=> t.className = t.className.replace('show',''), 2600);
-}
-
-/* =========================================================================
-   JAM & TANGGAL OTOMATIS
-   ========================================================================= */
-function tickClock(){
-  const now = new Date();
-  document.getElementById('clockTime').textContent =
-    String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')+':'+String(now.getSeconds()).padStart(2,'0');
-  document.getElementById('clockDate').textContent = now.toLocaleDateString('id-ID',{weekday:'long', day:'numeric', month:'long', year:'numeric'});
-}
-setInterval(tickClock, 1000); tickClock();
-
-/* =========================================================================
-   NAVIGASI
+   4. NAVIGASI ANTAR HALAMAN
    ========================================================================= */
 document.querySelectorAll('.nav-item').forEach(btn=>{
   btn.addEventListener('click', ()=>{
@@ -124,6 +126,7 @@ document.querySelectorAll('.nav-item').forEach(btn=>{
     document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
     btn.classList.add('active');
     document.getElementById(btn.dataset.page).classList.add('active');
+    if(btn.dataset.page==='page-absen') { updateStatusHint(); renderTodayList(); updateRapatCard(); }
     if(btn.dataset.page==='page-dashboard') renderDashboard();
     if(btn.dataset.page==='page-karyawan') renderEmployeeList();
     if(btn.dataset.page==='page-laporan') renderReport();
@@ -131,7 +134,32 @@ document.querySelectorAll('.nav-item').forEach(btn=>{
 });
 
 /* =========================================================================
-   PENGATURAN JAM MASUK KERJA
+   5. TOAST NOTIFIKASI
+   ========================================================================= */
+function showToast(msg, type){
+  const wrap = document.getElementById('toastWrap');
+  const el = document.createElement('div');
+  el.className = 'toast ' + (type||'');
+  el.textContent = msg;
+  wrap.appendChild(el);
+  requestAnimationFrame(()=> el.classList.add('show'));
+  setTimeout(()=>{
+    el.classList.remove('show');
+    setTimeout(()=> el.remove(), 300);
+  }, 2800);
+}
+
+/* Jam berjalan di header */
+function tickClock(){
+  const now = new Date();
+  const t = String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')+':'+String(now.getSeconds()).padStart(2,'0');
+  document.getElementById('liveClock').textContent = t;
+  document.getElementById('liveDate').textContent = now.toLocaleDateString('id-ID', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+}
+setInterval(tickClock, 1000);
+
+/* =========================================================================
+   6. PENGATURAN JAM KERJA
    ========================================================================= */
 function openSettings(){
   const s = getSettings();
@@ -161,7 +189,7 @@ document.getElementById('btnSaveSettings').addEventListener('click', ()=>{
 });
 
 /* =========================================================================
-   HALAMAN ABSEN
+   7. ABSEN MASUK / PULANG
    ========================================================================= */
 function populateEmployeeSelects(){
   const employees = getEmployees();
@@ -169,12 +197,16 @@ function populateEmployeeSelects(){
   const selRapat = document.getElementById('selEmployeeRapat');
   const repSel = document.getElementById('repEmployee');
   const prevSel = sel.value, prevSelRapat = selRapat.value, prevRep = repSel.value;
-  sel.innerHTML = employees.map(e=>`<option value="${e.id}">${e.name}</option>`).join('') || '<option value="">Belum ada Guru Tahfizh As Salam</option>';
-  selRapat.innerHTML = sel.innerHTML;
-  repSel.innerHTML = '<option value="">Semua Guru Tahfizh As Salam</option>' + employees.map(e=>`<option value="${e.id}">${e.name}</option>`).join('');
+
+  const optionsHtml = employees.map(e=>`<option value="${e.id}">${e.name}</option>`).join('') || '';
+  sel.innerHTML = optionsHtml || '<option value="">Belum ada Guru Tahfizh As Salam</option>';
+  selRapat.innerHTML = optionsHtml || '<option value="">Belum ada Guru Tahfizh As Salam</option>';
+  repSel.innerHTML = '<option value="">Semua Guru Tahfizh As Salam</option>' + optionsHtml;
+
   if(employees.some(e=>e.id===prevSel)) sel.value = prevSel;
   if(employees.some(e=>e.id===prevSelRapat)) selRapat.value = prevSelRapat;
   if(employees.some(e=>e.id===prevRep)) repSel.value = prevRep;
+
   updateStatusHint();
   updateRapatCard();
 }
@@ -186,20 +218,20 @@ function findTodayRecord(empId){
 function updateStatusHint(){
   const empId = document.getElementById('selEmployee').value;
   const hint = document.getElementById('statusHint');
-  const s = getSettings();
   if(!empId){ hint.textContent = 'Tambahkan Guru Tahfizh As Salam terlebih dahulu di menu Guru.'; return; }
+  const s = getSettings();
+  const emp = getEmployees().find(e=>e.id===empId);
   const rec = findTodayRecord(empId);
-  const employees = getEmployees();
-  const emp = employees.find(e=>e.id===empId);
   const jadwalEmp = getJadwalGuru(emp, toMinutes(timeStr()), s, todayStr());
-  const batas = `Jam masuk kerja ${emp && emp.name}: ${jadwalEmp.label}.`;
-  if(!rec) hint.textContent = `Belum ada absensi hari ini untuk Guru ini. ${batas}`;
-  else if(rec.timeIn && !rec.timeOut){
+  const batas = `Jam masuk kerja ${emp ? emp.name : ''}: ${jadwalEmp.label}.`;
+
+  if(!rec){
+    hint.textContent = `Belum ada absensi hari ini untuk Guru ini. ${batas}`;
+  } else if(rec.timeIn && !rec.timeOut){
     const statusTxt = rec.telat ? `Telat ${rec.menitTelat} menit` : 'Tepat waktu';
     const jadwalTxt = rec.jadwal ? ` — Jadwal ${rec.jadwal}` : '';
     hint.textContent = `Sudah Absen Masuk pukul ${rec.timeIn} (${statusTxt}${jadwalTxt}). Menunggu Absen Pulang.`;
-  }
-  else if(rec.timeIn && rec.timeOut){
+  } else if(rec.timeIn && rec.timeOut){
     const statusTxt = rec.telat ? `Telat ${rec.menitTelat} menit` : 'Tepat waktu';
     const jadwalTxt = rec.jadwal ? ` — Jadwal ${rec.jadwal}` : '';
     hint.textContent = `Absensi hari ini lengkap — Masuk ${rec.timeIn} (${statusTxt}${jadwalTxt}), Pulang ${rec.timeOut}.`;
@@ -210,35 +242,42 @@ document.getElementById('selEmployee').addEventListener('change', updateStatusHi
 document.getElementById('btnMasuk').addEventListener('click', ()=>{
   const empId = document.getElementById('selEmployee').value;
   if(!empId) return showToast('Pilih nama Guru Tahfizh As Salam terlebih dahulu.', 'warn');
-  const employees = getEmployees();
-  const emp = employees.find(e=>e.id===empId);
+  const emp = getEmployees().find(e=>e.id===empId);
+  if(!emp) return showToast('Data Guru tidak ditemukan, silakan pilih ulang.', 'warn');
+
   let records = getRecords();
   const existing = records.find(r=>r.employeeId===empId && r.date===todayStr());
   if(existing && existing.timeIn){
     showToast(`${emp.name} sudah melakukan Absen Masuk hari ini (${existing.timeIn}).`, 'warn');
     return;
   }
-  const nowT = timeStr();
   const s = getSettings();
+  const nowT = timeStr();
   const nowMenit = toMinutes(nowT);
   const jadwal = getJadwalGuru(emp, nowMenit, s, todayStr());
   const telat = nowMenit > jadwal.menit;
   const menitTelat = telat ? nowMenit - jadwal.menit : 0;
 
-  if(existing){ existing.timeIn = nowT; existing.telat = telat; existing.menitTelat = menitTelat; existing.jadwal = jadwal.label; }
-  else{ records.push({id:uid(), employeeId:empId, name:emp.name, date:todayStr(), timeIn:nowT, timeOut:null, telat, menitTelat, jadwal: jadwal.label}); }
+  if(existing){
+    existing.timeIn = nowT; existing.telat = telat; existing.menitTelat = menitTelat; existing.jadwal = jadwal.label;
+  } else {
+    records.push({id:uid(), employeeId:empId, name:emp.name, date:todayStr(), timeIn:nowT, timeOut:null, telat, menitTelat, jadwal: jadwal.label});
+  }
   saveRecords(records);
 
   if(telat) showToast(`${emp.name} Absen Masuk pukul ${nowT} — Jadwal ${jadwal.label}, Telat ${menitTelat} menit.`, 'warn');
   else showToast(`Absen Masuk berhasil disimpan untuk ${emp.name} (Jadwal ${jadwal.label}, tepat waktu).`, 'success');
-  updateStatusHint(); renderTodayList();
+
+  updateStatusHint();
+  renderTodayList();
 });
 
 document.getElementById('btnPulang').addEventListener('click', ()=>{
   const empId = document.getElementById('selEmployee').value;
   if(!empId) return showToast('Pilih nama Guru Tahfizh As Salam terlebih dahulu.', 'warn');
-  const employees = getEmployees();
-  const emp = employees.find(e=>e.id===empId);
+  const emp = getEmployees().find(e=>e.id===empId);
+  if(!emp) return showToast('Data Guru tidak ditemukan, silakan pilih ulang.', 'warn');
+
   let records = getRecords();
   const existing = records.find(r=>r.employeeId===empId && r.date===todayStr());
   if(!existing || !existing.timeIn){
@@ -251,26 +290,52 @@ document.getElementById('btnPulang').addEventListener('click', ()=>{
   }
   existing.timeOut = timeStr();
   saveRecords(records);
-  showToast(`Absen Pulang berhasil disimpan untuk ${emp.name}.`, 'success');
-  updateStatusHint(); renderTodayList();
+  showToast(`Absen Pulang berhasil disimpan untuk ${emp.name} pukul ${existing.timeOut}.`, 'success');
+  updateStatusHint();
+  renderTodayList();
 });
 
+function statusPill(r){
+  if(r.timeIn && r.timeOut) return '<span class="pill pill-out">Sudah Pulang</span>';
+  if(r.timeIn && r.telat) return '<span class="pill pill-late">Telat</span>';
+  if(r.timeIn) return '<span class="pill pill-in">Hadir</span>';
+  return '<span class="pill pill-none">-</span>';
+}
+
+function renderTodayList(){
+  const wrap = document.getElementById('todayList');
+  const records = getRecords().filter(r=>r.date===todayStr())
+    .sort((a,b)=> (b.timeOut||b.timeIn||'').localeCompare(a.timeOut||a.timeIn||''));
+  if(records.length===0){ wrap.innerHTML = '<div class="empty">Belum ada aktivitas absensi hari ini.</div>'; return; }
+  wrap.innerHTML = records.map(r=>`
+    <div class="att-row">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div class="avatar">${initials(r.name)}</div>
+        <div>
+          <div class="row-name">${r.name}</div>
+          <div class="row-sub">${r.timeIn? 'Masuk '+r.timeIn+(r.jadwal? ' (Jadwal '+r.jadwal+')':'')+(r.telat? ' — Telat '+r.menitTelat+' mnt':' — Tepat waktu') : ''}${r.timeOut? ' • Pulang '+r.timeOut : ''}</div>
+        </div>
+      </div>
+      ${statusPill(r)}
+    </div>`).join('');
+}
+
 /* =========================================================================
-   ABSEN RAPAT (Sabtu pekan ke-2 & Jumat pekan ke-4)
+   8. ABSEN RAPAT (Sabtu pekan ke-2 & Jumat pekan ke-4, jam bisa diatur)
+   Catatan: tombol selalu aktif, TIDAK dikunci berdasarkan hari/jam.
    ========================================================================= */
 function findTodayRapatRecord(empId){
   return getRapatRecords().find(r=>r.employeeId===empId && r.date===todayStr());
 }
 
 function updateRapatCard(){
-  const card = document.getElementById('rapatCard');
   const hint = document.getElementById('rapatHint');
-  const btn = document.getElementById('btnAbsenRapat');
-  if(!card) return;
+  if(!hint) return;
   const s = getSettings();
   const info = getRapatInfo(todayStr());
   const empId = document.getElementById('selEmployeeRapat').value;
   const rec = empId ? findTodayRapatRecord(empId) : null;
+
   if(rec){
     const statusTxt = rec.telat ? `Telat ${rec.menitTelat} menit` : 'Tepat waktu';
     hint.textContent = `Sudah Absen Rapat pukul ${rec.timeIn} (${statusTxt}). ${info.isRapat ? 'Jadwal Rapat hari ini: '+info.label+', jam '+s.jamRapat+'.' : 'Dicatat di luar jadwal tetap Rapat.'}`;
@@ -286,8 +351,9 @@ document.getElementById('selEmployeeRapat').addEventListener('change', updateRap
 document.getElementById('btnAbsenRapat').addEventListener('click', ()=>{
   const empId = document.getElementById('selEmployeeRapat').value;
   if(!empId) return showToast('Pilih nama Guru Tahfizh As Salam terlebih dahulu.', 'warn');
-  const info = getRapatInfo(todayStr());
   const emp = getEmployees().find(e=>e.id===empId);
+  if(!emp) return showToast('Data Guru tidak ditemukan, silakan pilih ulang.', 'warn');
+
   let rapatRecords = getRapatRecords();
   const existing = rapatRecords.find(r=>r.employeeId===empId && r.date===todayStr());
   if(existing){
@@ -295,15 +361,19 @@ document.getElementById('btnAbsenRapat').addEventListener('click', ()=>{
     return;
   }
   const s = getSettings();
+  const info = getRapatInfo(todayStr());
   const nowT = timeStr();
   const nowMenit = toMinutes(nowT);
   const batasMenit = toMinutes(s.jamRapat);
   const telat = nowMenit > batasMenit;
   const menitTelat = telat ? nowMenit - batasMenit : 0;
+
   rapatRecords.push({id:uid(), employeeId:empId, name:emp.name, date:todayStr(), timeIn:nowT, telat, menitTelat, label: info.label || 'Di luar jadwal tetap'});
   saveRapatRecords(rapatRecords);
+
   if(telat) showToast(`${emp.name} Absen Rapat pukul ${nowT} — Telat ${menitTelat} menit.`, 'warn');
   else showToast(`Absen Rapat berhasil disimpan untuk ${emp.name} (tepat waktu).`, 'success');
+
   updateRapatCard();
 });
 
@@ -325,62 +395,21 @@ function renderRapatTodayList(){
     </div>`).join('');
 }
 
-function renderRapatHistory(){
-  const wrap = document.getElementById('rapatHistory');
-  if(!wrap) return;
-  const records = getRapatRecords().sort((a,b)=> b.date.localeCompare(a.date));
-  if(records.length===0){ wrap.innerHTML = '<div class="empty">Belum ada riwayat Absen Rapat.</div>'; return; }
-  wrap.innerHTML = records.map(r=>`
-    <div class="att-row">
-      <div style="display:flex;align-items:center;gap:10px;">
-        <div class="avatar">${initials(r.name)}</div>
-        <div>
-          <div class="row-name">${r.name}</div>
-          <div class="row-sub">${fmtDateID(r.date)} (${r.label||'-'}) • Hadir ${r.timeIn}${r.telat? ' — Telat '+r.menitTelat+' mnt':' — Tepat waktu'}</div>
-        </div>
-      </div>
-      ${r.telat? '<span class="pill pill-late">Telat</span>' : '<span class="pill pill-in">Hadir</span>'}
-    </div>`).join('');
-}
-
-function statusPill(r){
-  if(r.timeOut) return '<span class="pill pill-out">Pulang</span>';
-  if(r.timeIn && r.telat) return '<span class="pill pill-late">Telat</span>';
-  if(r.timeIn) return '<span class="pill pill-in">Masuk</span>';
-  return '<span class="pill pill-none">—</span>';
-}
-
-function renderTodayList(){
-  const wrap = document.getElementById('todayList');
-  const records = getRecords().filter(r=>r.date===todayStr()).sort((a,b)=> (b.timeOut||b.timeIn||'').localeCompare(a.timeOut||a.timeIn||''));
-  if(records.length===0){ wrap.innerHTML = '<div class="empty">Belum ada aktivitas absensi hari ini.</div>'; return; }
-  wrap.innerHTML = records.map(r=>`
-    <div class="att-row">
-      <div style="display:flex;align-items:center;gap:10px;">
-        <div class="avatar">${initials(r.name)}</div>
-        <div>
-          <div class="row-name">${r.name}</div>
-          <div class="row-sub">${r.timeIn? 'Masuk '+r.timeIn+(r.jadwal? ' (Jadwal '+r.jadwal+')':'')+(r.telat? ' — Telat '+r.menitTelat+' mnt':' — Tepat waktu') : ''}${r.timeOut? ' • Pulang '+r.timeOut : ''}</div>
-        </div>
-      </div>
-      ${statusPill(r)}
-    </div>`).join('');
-}
-
 /* =========================================================================
-   DASHBOARD ADMIN
+   9. DASHBOARD ADMIN
    ========================================================================= */
 function renderDashboard(){
   const employees = getEmployees();
   const records = getRecords().filter(r=>r.date===todayStr());
-  document.getElementById('statTotal').textContent = employees.length;
+  document.getElementById('statTotalGuru').textContent = employees.length;
   document.getElementById('statHadir').textContent = records.filter(r=>r.timeIn).length;
   document.getElementById('statPulang').textContent = records.filter(r=>r.timeOut).length;
   document.getElementById('statTelat').textContent = records.filter(r=>r.telat).length;
 
-  const wrap = document.getElementById('dashList');
-  if(records.length===0){ wrap.innerHTML = '<div class="empty">Belum ada absensi hari ini.</div>'; return; }
-  wrap.innerHTML = records.map(r=>`
+  const wrap = document.getElementById('dashboardList');
+  if(records.length===0){ wrap.innerHTML = '<div class="empty">Belum ada aktivitas absensi hari ini.</div>'; return; }
+  const sorted = [...records].sort((a,b)=> (b.timeOut||b.timeIn||'').localeCompare(a.timeOut||a.timeIn||''));
+  wrap.innerHTML = sorted.map(r=>`
     <div class="att-row">
       <div style="display:flex;align-items:center;gap:10px;">
         <div class="avatar">${initials(r.name)}</div>
@@ -394,7 +423,7 @@ function renderDashboard(){
 }
 
 /* =========================================================================
-   HALAMAN GURU (CRUD)
+   10. DATA GURU (CRUD)
    ========================================================================= */
 let editingEmpId = null;
 
@@ -455,9 +484,11 @@ function openEditEmp(id){
 }
 function deleteEmp(id){
   const emp = getEmployees().find(e=>e.id===id);
+  if(!emp) return;
   if(!confirm(`Hapus Guru Tahfizh As Salam "${emp.name}"? Riwayat absensinya tetap tersimpan.`)) return;
   saveEmployees(getEmployees().filter(e=>e.id!==id));
-  renderEmployeeList(); populateEmployeeSelects();
+  renderEmployeeList();
+  populateEmployeeSelects();
   showToast('Guru Tahfizh As Salam berhasil dihapus.', 'success');
 }
 document.getElementById('btnAddEmp').addEventListener('click', openAddEmp);
@@ -470,6 +501,7 @@ document.getElementById('btnSaveEmp').addEventListener('click', ()=>{
   const shift = document.getElementById('inpEmpShift').value === '2' ? '2' : '1';
   const sabtuKhusus = document.getElementById('inpEmpSabtu').checked;
   if(!name) return showToast('Nama Guru Tahfizh As Salam wajib diisi.', 'warn');
+
   let employees = getEmployees();
   if(editingEmpId){
     const emp = employees.find(e=>e.id===editingEmpId);
@@ -485,57 +517,63 @@ document.getElementById('btnSaveEmp').addEventListener('click', ()=>{
   }
   saveEmployees(employees);
   document.getElementById('empModalBg').classList.remove('show');
-  renderEmployeeList(); populateEmployeeSelects();
+  renderEmployeeList();
+  populateEmployeeSelects();
   showToast('Data Guru Tahfizh As Salam berhasil disimpan.', 'success');
 });
 
 /* =========================================================================
-   HALAMAN LAPORAN
+   11. LAPORAN & REKAP
    ========================================================================= */
 let currentPeriod = 'harian';
+
 document.querySelectorAll('#periodChips .chip').forEach(chip=>{
   chip.addEventListener('click', ()=>{
     document.querySelectorAll('#periodChips .chip').forEach(c=>c.classList.remove('active'));
     chip.classList.add('active');
     currentPeriod = chip.dataset.p;
-    document.getElementById('repDateWrap').style.display = currentPeriod==='semua' ? 'none' : 'block';
-    document.getElementById('repDate').type = currentPeriod==='tahunan' ? 'number' : 'date';
-    if(currentPeriod==='tahunan') document.getElementById('repDate').value = new Date().getFullYear();
-    else document.getElementById('repDate').value = todayStr();
+    document.getElementById('repDateWrap').style.display = (currentPeriod==='semua') ? 'none' : '';
+    if(!document.getElementById('repDate').value) document.getElementById('repDate').value = todayStr();
+    renderReport();
   });
 });
-document.getElementById('repDate').value = todayStr();
+document.getElementById('repDate').addEventListener('change', renderReport);
+document.getElementById('repEmployee').addEventListener('change', renderReport);
+document.getElementById('btnFilterRep').addEventListener('click', renderReport);
 
-function getWeekRange(dateStr){
-  const d = new Date(dateStr+'T00:00:00');
-  const day = d.getDay();
-  const monday = new Date(d); monday.setDate(d.getDate() - ((day+6)%7));
+function getWeekRange(dateVal){
+  const d = new Date(dateVal+'T00:00:00');
+  const day = d.getDay(); // 0=Minggu
+  const diffToMonday = (day===0) ? -6 : 1-day;
+  const monday = new Date(d); monday.setDate(d.getDate()+diffToMonday);
   const sunday = new Date(monday); sunday.setDate(monday.getDate()+6);
   return [monday, sunday];
 }
 
 function filterRecords(){
-  const empId = document.getElementById('repEmployee').value;
   const dateVal = document.getElementById('repDate').value || todayStr();
+  const empId = document.getElementById('repEmployee').value;
   let records = getRecords();
   if(empId) records = records.filter(r=>r.employeeId===empId);
 
   if(currentPeriod==='harian'){
     records = records.filter(r=>r.date===dateVal);
   } else if(currentPeriod==='mingguan'){
-    const [mon,sun] = getWeekRange(dateVal);
-    records = records.filter(r=>{ const rd = new Date(r.date+'T00:00:00'); return rd>=mon && rd<=sun; });
+    const [mon, sun] = getWeekRange(dateVal);
+    const monStr = dateToStr(mon), sunStr = dateToStr(sun);
+    records = records.filter(r=> r.date>=monStr && r.date<=sunStr);
   } else if(currentPeriod==='bulanan'){
-    const d = new Date(dateVal+'T00:00:00');
-    records = records.filter(r=>{ const rd = new Date(r.date+'T00:00:00'); return rd.getMonth()===d.getMonth() && rd.getFullYear()===d.getFullYear(); });
+    const ym = dateVal.slice(0,7);
+    records = records.filter(r=> r.date.startsWith(ym));
   } else if(currentPeriod==='tahunan'){
-    const year = parseInt(dateVal, 10);
-    records = records.filter(r=>{ const rd = new Date(r.date+'T00:00:00'); return rd.getFullYear()===year; });
+    const y = dateVal.slice(0,4);
+    records = records.filter(r=> r.date.startsWith(y));
   }
-  // 'semua' -> tidak difilter tanggal
   return records.sort((a,b)=> b.date.localeCompare(a.date));
 }
 
+// Rentang tanggal untuk periode terpilih, dipakai untuk menghitung ketidakhadiran.
+// Dibatasi maksimal sampai hari ini (tidak menghitung hari yang belum lewat).
 function getPeriodDateRange(){
   const dateVal = document.getElementById('repDate').value || todayStr();
   const todayD = new Date(todayStr()+'T00:00:00');
@@ -561,59 +599,6 @@ function getPeriodDateRange(){
   if(start > end) return null;
   return [start, end];
 }
-function dateToStr(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
-
-function renderRekapAbsen(){
-  const wrap = document.getElementById('rekapAbsen');
-  if(!wrap) return;
-  const range = getPeriodDateRange();
-  const empIdFilter = document.getElementById('repEmployee').value;
-  let employees = getEmployees();
-  if(empIdFilter) employees = employees.filter(e=>e.id===empIdFilter);
-
-  if(!range || employees.length===0){
-    wrap.innerHTML = '<div class="empty">Tidak ada data untuk dihitung pada periode ini.</div>';
-    return;
-  }
-  const [start, end] = range;
-  const dateList = [];
-  for(let d = new Date(start); d <= end; d.setDate(d.getDate()+1)){
-    if(d.getDay() === 0) continue; // hari Minggu tidak dihitung
-    dateList.push(dateToStr(d));
-  }
-
-  const allRecords = getRecords();
-  const results = employees.map(emp=>{
-    const hadir = new Set(allRecords.filter(r=>r.employeeId===emp.id && r.timeIn).map(r=>r.date));
-    const absenDates = dateList.filter(d=> !hadir.has(d));
-    return {name: emp.name, absenDates, total: dateList.length};
-  }).filter(r=>r.absenDates.length>0).sort((a,b)=> b.absenDates.length - a.absenDates.length);
-
-  if(results.length===0){
-    wrap.innerHTML = '<div class="empty">Semua Guru hadir penuh pada periode ini. Alhamdulillah 🌿</div>';
-    return;
-  }
-  wrap.innerHTML = results.map(r=>{
-    const chips = r.absenDates.map(d=>{
-      const dt = new Date(d+'T00:00:00');
-      return `<span class="absen-chip">${dt.toLocaleDateString('id-ID',{weekday:'short', day:'numeric', month:'short', year:'numeric'})}</span>`;
-    }).join('');
-    return `
-    <div class="rekap-block">
-      <div style="display:flex;align-items:center;justify-content:space-between;">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <div class="avatar">${initials(r.name)}</div>
-          <div>
-            <div class="row-name">${r.name}</div>
-            <div class="rekap-sub">dari ${r.total} hari kerja pada periode ini (Minggu tidak dihitung)</div>
-          </div>
-        </div>
-        <div class="rekap-total">${r.absenDates.length} hari</div>
-      </div>
-      <div class="absen-chip-wrap">${chips}</div>
-    </div>`;
-  }).join('');
-}
 
 function renderReport(){
   const records = filterRecords();
@@ -626,89 +611,91 @@ function renderReport(){
       return `<tr><td>${r.name}</td><td>${r.date}</td><td>${r.jadwal||'-'}</td><td>${r.timeIn||'-'}</td><td>${r.timeOut||'-'}</td><td>${status}</td></tr>`;
     }).join('');
   }
-  renderRekapTelat(records);
-  renderRekapAbsen();
-  renderRekapBulanIni();
+  renderRekapRingkasan(records);
   renderRapatHistory();
 }
 
-/* =========================================================================
-   REKAP BULANAN: total menit keterlambatan per Guru dalam bulan berjalan
-   (laporan ini selalu menampilkan bulan berjalan, terlepas dari filter
-   periode yang sedang dipilih di atas)
-   ========================================================================= */
-function renderRekapBulanIni(){
-  const wrap = document.getElementById('rekapBulanIni');
-  if(!wrap) return;
-  const now = new Date();
-  const bulanLabel = now.toLocaleDateString('id-ID', {month:'long', year:'numeric'});
-  document.getElementById('rekapBulanIniLabel').textContent = bulanLabel;
+// Satu tabel rekap ringkas: Hadir, Telat, Menit Telat, Tidak Hadir — per Guru,
+// sesuai filter periode & Guru yang dipilih di atas.
+function renderRekapRingkasan(periodRecords){
+  const body = document.getElementById('rekapBody');
+  const empIdFilter = document.getElementById('repEmployee').value;
+  let employees = getEmployees();
+  if(empIdFilter) employees = employees.filter(e=>e.id===empIdFilter);
 
-  const records = getRecords().filter(r=>{
-    if(!r.telat) return false;
-    const rd = new Date(r.date+'T00:00:00');
-    return rd.getMonth()===now.getMonth() && rd.getFullYear()===now.getFullYear();
-  });
-
-  if(records.length===0){
-    wrap.innerHTML = '<div class="empty">Belum ada keterlambatan pada bulan ini. Alhamdulillah 🌿</div>';
+  if(employees.length===0){
+    body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:16px;">Belum ada data Guru.</td></tr>';
+    document.getElementById('rekapDetailCard').style.display = 'none';
     return;
   }
 
-  const byEmp = {};
-  records.forEach(r=>{
-    if(!byEmp[r.name]) byEmp[r.name] = {count:0, totalMenit:0};
-    byEmp[r.name].count += 1;
-    byEmp[r.name].totalMenit += r.menitTelat;
+  const range = getPeriodDateRange();
+  let dateList = [];
+  if(range){
+    for(let d = new Date(range[0]); d <= range[1]; d.setDate(d.getDate()+1)){
+      if(d.getDay() !== 0) dateList.push(dateToStr(d)); // Minggu tidak dihitung
+    }
+  }
+  const allRecords = getRecords();
+
+  const rows = employees.map(emp=>{
+    const empPeriodRecords = periodRecords.filter(r=>r.employeeId===emp.id);
+    const hadir = empPeriodRecords.filter(r=>r.timeIn).length;
+    const telatList = empPeriodRecords.filter(r=>r.telat);
+    const totalMenitTelat = telatList.reduce((sum,r)=> sum + r.menitTelat, 0);
+
+    const hadirDates = new Set(allRecords.filter(r=>r.employeeId===emp.id && r.timeIn).map(r=>r.date));
+    const absenDates = dateList.filter(d=> !hadirDates.has(d));
+
+    return {
+      id: emp.id, name: emp.name, hadir,
+      telat: telatList.length, totalMenitTelat,
+      absen: absenDates.length, absenDates
+    };
   });
-  const rows = Object.entries(byEmp).sort((a,b)=> b[1].totalMenit - a[1].totalMenit);
-  wrap.innerHTML = rows.map(([name, data])=>`
-    <div class="rekap-row">
-      <div style="display:flex;align-items:center;gap:10px;">
-        <div class="avatar">${initials(name)}</div>
-        <div>
-          <div class="row-name">${name}</div>
-          <div class="rekap-sub">${data.count}x telat bulan ini</div>
-        </div>
-      </div>
-      <div style="text-align:right;">
-        <div class="rekap-total">${data.totalMenit} menit</div>
-        <div class="rekap-sub">total keterlambatan bulan ini</div>
-      </div>
-    </div>`).join('');
+
+  body.innerHTML = rows.map(r=>`
+    <tr>
+      <td>${r.name}</td>
+      <td>${r.hadir}</td>
+      <td>${r.telat>0 ? '<span class="text-late">'+r.telat+'</span>' : '0'}</td>
+      <td>${r.totalMenitTelat>0 ? '<span class="text-late">'+r.totalMenitTelat+' mnt</span>' : '-'}</td>
+      <td>${r.absen>0 ? '<span class="text-late">'+r.absen+' hari</span>' : '0'}</td>
+    </tr>`).join('');
+
+  // Detail tanggal tidak hadir hanya ditampilkan bila satu Guru spesifik dipilih,
+  // supaya tampilan tetap simpel saat menampilkan semua Guru sekaligus.
+  const detailCard = document.getElementById('rekapDetailCard');
+  if(empIdFilter && rows.length===1 && rows[0].absen>0){
+    detailCard.style.display = '';
+    document.getElementById('rekapDetailName').textContent = rows[0].name;
+    document.getElementById('rekapDetailBody').innerHTML =
+      '<div class="row-sub" style="line-height:1.9;">' + rows[0].absenDates.map(fmtDateShortID).join(', ') + '</div>';
+  } else {
+    detailCard.style.display = 'none';
+  }
 }
 
-function renderRekapTelat(records){
-  const wrap = document.getElementById('rekapTelat');
-  const lateRecords = records.filter(r=>r.telat);
-  if(lateRecords.length===0){ wrap.innerHTML = '<div class="empty">Tidak ada keterlambatan pada periode ini. Alhamdulillah 🌿</div>'; return; }
-  const byEmp = {};
-  lateRecords.forEach(r=>{
-    if(!byEmp[r.name]) byEmp[r.name] = {count:0, totalMenit:0};
-    byEmp[r.name].count += 1;
-    byEmp[r.name].totalMenit += r.menitTelat;
-  });
-  const rows = Object.entries(byEmp).sort((a,b)=> b[1].totalMenit - a[1].totalMenit);
-  wrap.innerHTML = rows.map(([name, data])=>`
-    <div class="rekap-row">
-      <div style="display:flex;align-items:center;gap:10px;">
-        <div class="avatar">${initials(name)}</div>
-        <div>
-          <div class="row-name">${name}</div>
-          <div class="rekap-sub">${data.count}x telat pada periode ini</div>
-        </div>
-      </div>
-      <div style="text-align:right;">
-        <div class="rekap-total">${data.totalMenit} menit</div>
-        <div class="rekap-sub">total keterlambatan</div>
-      </div>
-    </div>`).join('');
+function renderRapatHistory(){
+  const body = document.getElementById('rapatHistoryBody');
+  if(!body) return;
+  const records = getRapatRecords().sort((a,b)=> b.date.localeCompare(a.date));
+  if(records.length===0){
+    body.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px;">Belum ada riwayat Absen Rapat.</td></tr>';
+    return;
+  }
+  body.innerHTML = records.map(r=>{
+    const status = r.telat ? `<span class="text-late">Telat ${r.menitTelat} mnt</span>` : '<span class="text-ontime">Tepat waktu</span>';
+    return `<tr><td>${fmtDateShortID(r.date)}</td><td>${r.name}</td><td>${r.timeIn}</td><td>${status}</td></tr>`;
+  }).join('');
 }
-document.getElementById('btnFilterRep').addEventListener('click', renderReport);
 
+/* =========================================================================
+   12. EXPORT EXCEL / PDF
+   ========================================================================= */
 document.getElementById('btnExportXlsx').addEventListener('click', ()=>{
   const records = filterRecords();
-  if(records.length===0) return showToast('Tidak ada data untuk diekspor.', 'warn');
+  if(records.length===0) return showToast('Tidak ada data untuk diexport.', 'warn');
   const rows = records.map(r=>({
     Nama:r.name, Tanggal:r.date, Jadwal:r.jadwal||'-', 'Jam Masuk':r.timeIn||'-', 'Jam Pulang':r.timeOut||'-',
     Status: !r.timeIn ? '-' : (r.telat ? 'Telat' : 'Tepat Waktu'),
@@ -723,13 +710,13 @@ document.getElementById('btnExportXlsx').addEventListener('click', ()=>{
 
 document.getElementById('btnExportPdf').addEventListener('click', ()=>{
   const records = filterRecords();
-  if(records.length===0) return showToast('Tidak ada data untuk diekspor.', 'warn');
+  if(records.length===0) return showToast('Tidak ada data untuk diexport.', 'warn');
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF();
   doc.setFontSize(14);
-  doc.text('Laporan Absen Tahfizh As-Salam', 14, 16);
-  doc.setFontSize(9);
-  doc.text(`Dicetak: ${fmtDateID(todayStr())}`, 14, 22);
+  doc.text('Laporan Absensi - Tahfizh As-Salam', 14, 16);
+  doc.setFontSize(10);
+  doc.text(`Diunduh: ${fmtDateID(todayStr())}`, 14, 22);
   doc.autoTable({
     startY: 28,
     head: [['Nama','Tanggal','Jadwal','Jam Masuk','Jam Pulang','Status','Menit Telat']],
@@ -746,10 +733,11 @@ document.getElementById('btnExportPdf').addEventListener('click', ()=>{
 });
 
 /* =========================================================================
-   INIT
+   13. INISIALISASI
    ========================================================================= */
+tickClock();
+document.getElementById('repDate').value = todayStr();
 populateEmployeeSelects();
 renderTodayList();
 renderDashboard();
-renderRekapBulanIni();
 updateRapatCard();

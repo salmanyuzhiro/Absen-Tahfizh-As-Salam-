@@ -194,22 +194,14 @@ button:active{transform:scale(0.97);}
 .chip{flex-shrink:0;padding:9px 15px;border-radius:20px;font-size:12.5px;font-weight:700;background:#fff;border:1.5px solid var(--border);color:var(--muted);}
 .chip.active{background:var(--dark-2);color:#fff;border-color:var(--dark-2);}
 
-/* ---------- Table (report preview) ---------- */
+/* ---------- Table (laporan & rekap) ---------- */
 .tbl-wrap{overflow-x:auto;border-radius:12px;border:1px solid var(--border);}
-table{width:100%;border-collapse:collapse;font-size:12px;min-width:560px;}
-th{background:var(--primary-pale);color:var(--dark-2);text-align:left;padding:9px 10px;font-weight:700;}
-td{padding:9px 10px;border-top:1px solid var(--border);}
+table{width:100%;border-collapse:collapse;font-size:12px;min-width:520px;}
+#rekapTable, #rapatHistoryTable{min-width:0;}
+th{background:var(--primary-pale);color:var(--dark-2);text-align:left;padding:9px 10px;font-weight:700;white-space:nowrap;}
+td{padding:9px 10px;border-top:1px solid var(--border);white-space:nowrap;}
+tbody tr:nth-child(even){background:#FBFDFC;}
 .text-late{color:var(--danger);font-weight:700;}
 .text-ontime{color:var(--primary);font-weight:700;}
 
 .export-row{display:flex;gap:10px;margin-top:12px;}
-
-/* ---------- Rekap keterlambatan ---------- */
-.rekap-row{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--border);}
-.rekap-row:last-child{border-bottom:none;}
-.rekap-total{font-size:13px;font-weight:800;color:var(--danger);}
-.rekap-sub{font-size:11px;color:var(--muted);}
-.rekap-block{padding:11px 0;border-bottom:1px solid var(--border);}
-.rekap-block:last-child{border-bottom:none;}
-.absen-chip-wrap{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
-.absen-chip{background:var(--danger-pale);color:var(--danger);font-size:10.5px;font-weight:600;padding:4px 9px;border-radius:8px;}
