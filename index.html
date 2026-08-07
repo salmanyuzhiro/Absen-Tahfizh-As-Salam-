@@ -58,6 +58,17 @@
       <h2><span class="eyebrow">Hari ini</span>Aktivitas Absensi</h2>
       <div id="todayList"></div>
     </div>
+
+    <div class="card" id="rapatCard">
+      <h2><span class="eyebrow">Kehadiran</span>Absen Rapat</h2>
+      <div class="field">
+        <label>Nama Guru Tahfizh As Salam</label>
+        <select id="selEmployeeRapat"></select>
+      </div>
+      <button class="btn-primary" id="btnAbsenRapat">✓ Absen Rapat</button>
+      <div class="helper" id="rapatHint"></div>
+      <div id="rapatTodayList" style="margin-top:6px;"></div>
+    </div>
   </div>
 
   <!-- ===================== PAGE: DASHBOARD ===================== -->
@@ -134,6 +145,11 @@
       <h2><span class="eyebrow">Rekap Bulanan</span>Total Menit Telat per Guru — <span id="rekapBulanIniLabel"></span></h2>
       <div id="rekapBulanIni"></div>
     </div>
+
+    <div class="card">
+      <h2><span class="eyebrow">Riwayat</span>Absen Rapat <span style="font-weight:400;">(Sabtu pekan ke-2 & Jumat pekan ke-4)</span></h2>
+      <div id="rapatHistory"></div>
+    </div>
   </div>
 
 </div>
@@ -192,6 +208,10 @@
     <div class="field">
       <label>Jam Masuk Khusus Hari Sabtu</label>
       <input type="time" id="inpJamMasukSabtu">
+    </div>
+    <div class="field">
+      <label>Jam Absen Rapat (Sabtu pekan ke-2 & Jumat pekan ke-4)</label>
+      <input type="time" id="inpJamRapat">
     </div>
     <div class="helper">Setiap Guru ditetapkan masuk pada Jam Masuk 1 atau Jam Masuk 2 (atur di menu Guru). Guru dengan jadwal khusus Sabtu akan memakai Jam Masuk Sabtu di atas setiap hari Sabtu. Jika Absen Masuk dilakukan setelah jadwalnya, guru akan otomatis tercatat "Telat" beserta jumlah menit keterlambatannya.</div>
     <button class="btn-primary" id="btnSaveSettings" style="margin-top:14px;">Simpan Pengaturan</button>
