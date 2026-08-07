@@ -126,6 +126,11 @@
     </div>
 
     <div class="card">
+      <h2><span class="eyebrow">Rekap</span>Ketidakhadiran per Guru <span style="font-weight:400;">(sesuai filter di atas)</span></h2>
+      <div id="rekapAbsen"></div>
+    </div>
+
+    <div class="card">
       <h2><span class="eyebrow">Rekap Bulanan</span>Total Menit Telat per Guru — <span id="rekapBulanIniLabel"></span></h2>
       <div id="rekapBulanIni"></div>
     </div>
@@ -161,6 +166,10 @@
         <option value="2" id="optShift2">Jam Masuk 2</option>
       </select>
     </div>
+    <div class="field" style="display:flex;align-items:center;gap:8px;">
+      <input type="checkbox" id="inpEmpSabtu" style="width:auto;">
+      <label id="lblSabtuKhusus" style="margin-bottom:0;">Masuk hari Sabtu jam khusus</label>
+    </div>
     <button class="btn-primary" id="btnSaveEmp">Simpan</button>
   </div>
 </div>
@@ -180,7 +189,11 @@
         <input type="time" id="inpJamMasuk2">
       </div>
     </div>
-    <div class="helper">Setiap Guru ditetapkan masuk pada Jam Masuk 1 atau Jam Masuk 2 (atur di menu Guru). Jika Absen Masuk dilakukan setelah jadwalnya, guru akan otomatis tercatat "Telat" beserta jumlah menit keterlambatannya.</div>
+    <div class="field">
+      <label>Jam Masuk Khusus Hari Sabtu</label>
+      <input type="time" id="inpJamMasukSabtu">
+    </div>
+    <div class="helper">Setiap Guru ditetapkan masuk pada Jam Masuk 1 atau Jam Masuk 2 (atur di menu Guru). Guru dengan jadwal khusus Sabtu akan memakai Jam Masuk Sabtu di atas setiap hari Sabtu. Jika Absen Masuk dilakukan setelah jadwalnya, guru akan otomatis tercatat "Telat" beserta jumlah menit keterlambatannya.</div>
     <button class="btn-primary" id="btnSaveSettings" style="margin-top:14px;">Simpan Pengaturan</button>
   </div>
 </div>
