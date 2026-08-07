@@ -269,22 +269,15 @@ function updateRapatCard(){
   if(!card) return;
   const s = getSettings();
   const info = getRapatInfo(todayStr());
-  if(!info.isRapat){
-    btn.disabled = true;
-    document.getElementById('selEmployeeRapat').disabled = true;
-    hint.textContent = 'Hari ini bukan jadwal Absen Rapat. Rapat diadakan setiap Sabtu pekan ke-2 dan Jumat pekan ke-4 tiap bulan.';
-    document.getElementById('rapatTodayList').innerHTML = '';
-    return;
-  }
-  btn.disabled = false;
-  document.getElementById('selEmployeeRapat').disabled = false;
   const empId = document.getElementById('selEmployeeRapat').value;
   const rec = empId ? findTodayRapatRecord(empId) : null;
   if(rec){
     const statusTxt = rec.telat ? `Telat ${rec.menitTelat} menit` : 'Tepat waktu';
-    hint.textContent = `Sudah Absen Rapat pukul ${rec.timeIn} (${statusTxt}). Jadwal Rapat hari ini: ${info.label}, jam ${s.jamRapat}.`;
+    hint.textContent = `Sudah Absen Rapat pukul ${rec.timeIn} (${statusTxt}). ${info.isRapat ? 'Jadwal Rapat hari ini: '+info.label+', jam '+s.jamRapat+'.' : 'Dicatat di luar jadwal tetap Rapat.'}`;
+  } else if(info.isRapat){
+    hint.textContent = `Hari ini jadwal Rapat (${info.label}), jam ${s.jamRapat}. Bisa Absen Rapat kapan saja hari ini.`;
   } else {
-    hint.textContent = `Hari ini jadwal Rapat (${info.label}), jam ${s.jamRapat}.`;
+    hint.textContent = `Hari ini bukan jadwal Rapat tetap (Sabtu pekan ke-2 / Jumat pekan ke-4), tapi Absen Rapat tetap bisa dicatat kapan saja bila diperlukan.`;
   }
   renderRapatTodayList();
 }
@@ -294,7 +287,6 @@ document.getElementById('btnAbsenRapat').addEventListener('click', ()=>{
   const empId = document.getElementById('selEmployeeRapat').value;
   if(!empId) return showToast('Pilih nama Guru Tahfizh As Salam terlebih dahulu.', 'warn');
   const info = getRapatInfo(todayStr());
-  if(!info.isRapat) return showToast('Hari ini bukan jadwal Absen Rapat.', 'warn');
   const emp = getEmployees().find(e=>e.id===empId);
   let rapatRecords = getRapatRecords();
   const existing = rapatRecords.find(r=>r.employeeId===empId && r.date===todayStr());
@@ -308,7 +300,7 @@ document.getElementById('btnAbsenRapat').addEventListener('click', ()=>{
   const batasMenit = toMinutes(s.jamRapat);
   const telat = nowMenit > batasMenit;
   const menitTelat = telat ? nowMenit - batasMenit : 0;
-  rapatRecords.push({id:uid(), employeeId:empId, name:emp.name, date:todayStr(), timeIn:nowT, telat, menitTelat, label: info.label});
+  rapatRecords.push({id:uid(), employeeId:empId, name:emp.name, date:todayStr(), timeIn:nowT, telat, menitTelat, label: info.label || 'Di luar jadwal tetap'});
   saveRapatRecords(rapatRecords);
   if(telat) showToast(`${emp.name} Absen Rapat pukul ${nowT} — Telat ${menitTelat} menit.`, 'warn');
   else showToast(`Absen Rapat berhasil disimpan untuk ${emp.name} (tepat waktu).`, 'success');
