@@ -33,34 +33,104 @@
 
   <!-- ===================== PAGE: ABSEN ===================== -->
   <div class="page active" id="page-absen">
-    <div class="card">
-      <h2><span class="eyebrow">Absensi</span>Pilih Nama & Absen</h2>
-      <div class="field">
-        <label>Nama Guru Tahfizh As Salam</label>
-        <select id="selEmployee"></select>
+
+    <!-- ---------- SUB: MENU PILIHAN ---------- -->
+    <div class="absen-sub active" id="absenMenu">
+      <div class="card">
+        <h2><span class="eyebrow">Absensi</span>Pilih Jenis Absen</h2>
+        <div class="menu-list">
+          <button class="menu-item" data-target="Kehadiran">
+            <span class="menu-ic">🕌</span>
+            <span class="menu-txt">
+              <span class="menu-title">Absen Kehadiran</span>
+              <span class="menu-sub">Absen Masuk & Pulang harian</span>
+            </span>
+            <span class="menu-arrow">›</span>
+          </button>
+          <button class="menu-item" data-target="Rapat">
+            <span class="menu-ic">🗓️</span>
+            <span class="menu-txt">
+              <span class="menu-title">Absen Rapat</span>
+              <span class="menu-sub">Sabtu pekan ke-2 & Jumat pekan ke-4</span>
+            </span>
+            <span class="menu-arrow">›</span>
+          </button>
+          <button class="menu-item" data-target="Tahsin">
+            <span class="menu-ic">📖</span>
+            <span class="menu-txt">
+              <span class="menu-title">Absen Tahsin</span>
+              <span class="menu-sub">Guru & peserta tambahan Tahsin</span>
+            </span>
+            <span class="menu-arrow">›</span>
+          </button>
+        </div>
       </div>
-      <div class="btn-row">
-        <button class="btn-in" id="btnMasuk">✓ Absen Masuk</button>
-        <button class="btn-out" id="btnPulang">↩ Absen Pulang</button>
-      </div>
-      <div class="helper" id="statusHint">Memuat data…</div>
     </div>
 
-    <div class="card">
-      <h2><span class="eyebrow">Hari ini</span>Aktivitas Absensi</h2>
-      <div id="todayList"></div>
+    <!-- ---------- SUB: ABSEN KEHADIRAN ---------- -->
+    <div class="absen-sub" id="absenKehadiran">
+      <button class="back-btn" data-back>‹ Kembali ke Menu Absen</button>
+      <div class="card">
+        <h2><span class="eyebrow">Absensi</span>Pilih Nama & Absen</h2>
+        <div class="field">
+          <label>Nama Guru Tahfizh As Salam</label>
+          <select id="selEmployee"></select>
+        </div>
+        <div class="btn-row">
+          <button class="btn-in" id="btnMasuk">✓ Absen Masuk</button>
+          <button class="btn-out" id="btnPulang">↩ Absen Pulang</button>
+        </div>
+        <div class="helper" id="statusHint">Memuat data…</div>
+      </div>
+
+      <div class="card">
+        <h2><span class="eyebrow">Hari ini</span>Aktivitas Absensi</h2>
+        <div id="todayList"></div>
+      </div>
     </div>
 
-    <div class="card">
-      <h2><span class="eyebrow">Kehadiran</span>Absen Rapat</h2>
-      <div class="field">
-        <label>Nama Guru Tahfizh As Salam</label>
-        <select id="selEmployeeRapat"></select>
+    <!-- ---------- SUB: ABSEN RAPAT ---------- -->
+    <div class="absen-sub" id="absenRapat">
+      <button class="back-btn" data-back>‹ Kembali ke Menu Absen</button>
+      <div class="card">
+        <h2><span class="eyebrow">Kehadiran</span>Absen Rapat</h2>
+        <div class="field">
+          <label>Nama Guru Tahfizh As Salam</label>
+          <select id="selEmployeeRapat"></select>
+        </div>
+        <button class="btn-primary" id="btnAbsenRapat">✓ Absen Rapat</button>
+        <div class="helper" id="rapatHint">Memuat data…</div>
+        <div id="rapatTodayList" style="margin-top:6px;"></div>
       </div>
-      <button class="btn-primary" id="btnAbsenRapat">✓ Absen Rapat</button>
-      <div class="helper" id="rapatHint">Memuat data…</div>
-      <div id="rapatTodayList" style="margin-top:6px;"></div>
     </div>
+
+    <!-- ---------- SUB: ABSEN TAHSIN ---------- -->
+    <div class="absen-sub" id="absenTahsin">
+      <button class="back-btn" data-back>‹ Kembali ke Menu Absen</button>
+      <div class="card">
+        <h2><span class="eyebrow">Kehadiran</span>Absen Tahsin</h2>
+        <div class="field">
+          <label>Nama Peserta Tahsin</label>
+          <select id="selEmployeeTahsin"></select>
+        </div>
+        <button class="btn-primary" id="btnAbsenTahsin">✓ Absen Tahsin</button>
+        <div class="helper" id="tahsinHint">Memuat data…</div>
+        <div id="tahsinTodayList" style="margin-top:6px;"></div>
+      </div>
+
+      <div class="card">
+        <h2><span class="eyebrow">Kelola</span>Peserta Tambahan Khusus Tahsin</h2>
+        <div class="helper" style="margin-bottom:10px;">Semua Guru Tahfizh As Salam otomatis ikut Absen Tahsin. Gunakan form ini untuk menambah peserta lain (di luar Guru) yang hanya ikut Absen Tahsin, tidak ikut Absen Masuk/Pulang maupun Absen Rapat.</div>
+        <div class="field-row" style="align-items:flex-end;gap:8px;">
+          <div class="field" style="flex:1;margin-bottom:0;">
+            <input id="inpTahsinExtraName" placeholder="Nama peserta Tahsin baru">
+          </div>
+          <button class="btn-primary" id="btnAddTahsinExtra" style="white-space:nowrap;width:auto;">+ Tambah</button>
+        </div>
+        <div id="tahsinExtraList" style="margin-top:10px;"></div>
+      </div>
+    </div>
+
   </div>
 
   <!-- ===================== PAGE: DASHBOARD ===================== -->
@@ -163,6 +233,16 @@
         </table>
       </div>
     </div>
+
+    <div class="card">
+      <h2><span class="eyebrow">Riwayat</span>Absen Tahsin</h2>
+      <div class="tbl-wrap">
+        <table id="tahsinHistoryTable">
+          <thead><tr><th>Tanggal</th><th>Nama</th><th>Jam Hadir</th><th>Status</th></tr></thead>
+          <tbody id="tahsinHistoryBody"></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 
 </div>
@@ -226,7 +306,11 @@
       <label>Jam Absen Rapat (Sabtu pekan ke-2 & Jumat pekan ke-4)</label>
       <input type="time" id="inpJamRapat">
     </div>
-    <div class="helper">Setiap Guru ditetapkan masuk pada Jam Masuk 1 atau Jam Masuk 2 (atur di menu Guru). Guru dengan jadwal khusus Sabtu memakai Jam Masuk Sabtu di atas setiap hari Sabtu. Absen Rapat tetap bisa dicatat kapan saja, tidak terkunci hari.</div>
+    <div class="field">
+      <label>Jam Absen Tahsin</label>
+      <input type="time" id="inpJamTahsin">
+    </div>
+    <div class="helper">Setiap Guru ditetapkan masuk pada Jam Masuk 1 atau Jam Masuk 2 (atur di menu Guru). Guru dengan jadwal khusus Sabtu memakai Jam Masuk Sabtu di atas setiap hari Sabtu. Absen Rapat & Absen Tahsin tetap bisa dicatat kapan saja, tidak terkunci hari.</div>
     <button class="btn-primary" id="btnSaveSettings" style="margin-top:14px;">Simpan Pengaturan</button>
   </div>
 </div>
